@@ -1,39 +1,68 @@
 import type { Metadata } from 'next'
-import { createClient } from '@supabase/supabase-js'
 import { SHARE_IMAGE_PATH, SHARE_OG_IMAGES } from '@/lib/seo/pageMetadata'
 import { PUBLIC_SITE_URL } from '@/lib/site'
 import {
-  countActiveListingsForFilters,
-  type ListingFilterIds,
-} from '@/lib/search/listingFilters'
-import {
   buildSearchCanonicalPath,
   loadSearchTaxonomy,
+  relatedSearchLinks,
   resolveSearchSeoFilters,
+  searchEmptySubject,
   type ResolvedSearchFilters,
+  type SearchRelatedLink,
 } from '@/lib/search/searchTaxonomy'
 
 export const GENERIC_SEARCH_TITLE = 'Heavy Equipment for Sale'
 export const GENERIC_SEARCH_DESCRIPTION =
   'Browse verified heavy equipment for sale across oil and gas, construction, mining, agriculture, forestry, and trucks and trailers.'
 
-export function buildSearchSeoTitle(filters: ResolvedSearchFilters): string {
+function keywordLabel(q: string): string {
+  const trimmed = q.trim().replace(/\s+/g, ' ')
+  return trimmed.length > 70 ? `${trimmed.slice(0, 67)}...` : trimmed
+}
+
+export function buildSearchSeoTitle(
+  filters: ResolvedSearchFilters,
+  q?: string | null,
+): string {
+  const query = q?.trim()
+  if (query) return `Search results for "${keywordLabel(query)}"`
   if (filters.category && filters.industry) {
-    return `${filters.industry.name} ${filters.category.name} for Sale`
+    return `Used ${filters.industry.name} ${filters.category.name} for Sale`
   }
   if (filters.category) {
-    return `${filters.category.name} for Sale`
+    return `Used ${filters.category.name} for Sale`
   }
   if (filters.industry) {
-    return `${filters.industry.name} Equipment for Sale`
+    return `Used ${filters.industry.name} Equipment for Sale`
   }
   return GENERIC_SEARCH_TITLE
+}
+
+/** Keyword searches and zero-result pages stay out of the index. */
+export function shouldIndexSearchPage(q: string | null | undefined, total: number): boolean {
+  if (q?.trim()) return false
+  return total > 0
 }
 
 export function buildSearchSeoDescription(
   filters: ResolvedSearchFilters,
   count: number,
+  q?: string | null,
 ): string {
+  const query = q?.trim()
+  if (query) {
+    const label = keywordLabel(query)
+    if (count === 0) {
+      return `No listings yet for "${label}". Browse related categories or all equipment on Black Diamond Marketplace.`
+    }
+    if (count === 1) return `1 listing matching "${label}" on Black Diamond Marketplace.`
+    return `${count} listings matching "${label}" on Black Diamond Marketplace.`
+  }
+
+  if (!filters.industry && !filters.category && count > 0) {
+    return GENERIC_SEARCH_DESCRIPTION
+  }
+
   const subject = filters.industry && filters.category
     ? `${filters.industry.name} ${filters.category.name}`
     : filters.category
@@ -51,34 +80,24 @@ export function buildSearchSeoDescription(
   return `${count} ${subject} listings from verified sellers on Black Diamond Marketplace.`
 }
 
-export function searchFiltersToListingIds(filters: ResolvedSearchFilters): ListingFilterIds {
-  if (filters.combined && filters.industry && filters.category) {
-    return {
-      industryIds: [filters.industry.id],
-      categoryIds: [filters.category.id],
-    }
-  }
-  if (filters.category) {
-    return { industryIds: [], categoryIds: [filters.category.id] }
-  }
-  if (filters.industry) {
-    return { industryIds: [filters.industry.id], categoryIds: [] }
-  }
-  return { industryIds: [], categoryIds: [] }
-}
-
 export type SearchSeoState = {
   title: string
   description: string
   canonical: string
   count: number
   emptyFiltered: boolean
+  noindex: boolean
+  subject: string | null
+  relatedLinks: SearchRelatedLink[]
 }
 
 export async function resolveSearchSeoState(params: {
   industry?: string | string[] | undefined
   cat?: string | string[] | undefined
   category?: string | string[] | undefined
+  q?: string | string[] | undefined
+  /** Result count from the same public listings query the page renders. */
+  total: number
 }): Promise<SearchSeoState> {
   const first = (v: string | string[] | undefined): string | null => {
     if (Array.isArray(v)) return v[0] ?? null
@@ -91,38 +110,22 @@ export async function resolveSearchSeoState(params: {
     cat: first(params.cat),
     category: first(params.category),
   })
-
-  const canonicalPath = buildSearchCanonicalPath(filters)
-  const canonical = `${PUBLIC_SITE_URL}${canonicalPath}`
-
-  if (!filters.industry && !filters.category) {
-    return {
-      title: GENERIC_SEARCH_TITLE,
-      description: GENERIC_SEARCH_DESCRIPTION,
-      canonical: `${PUBLIC_SITE_URL}/search`,
-      count: -1,
-      emptyFiltered: false,
-    }
-  }
-
-  const client = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  )
-
-  let count = 0
-  try {
-    count = await countActiveListingsForFilters(client, searchFiltersToListingIds(filters))
-  } catch {
-    count = 0
-  }
+  const q = first(params.q)
+  const total = params.total
+  const canonical = `${PUBLIC_SITE_URL}${buildSearchCanonicalPath(filters)}`
+  const noindex = !shouldIndexSearchPage(q, total)
 
   return {
-    title: buildSearchSeoTitle(filters),
-    description: buildSearchSeoDescription(filters, count),
+    title: buildSearchSeoTitle(filters, q),
+    description: buildSearchSeoDescription(filters, total, q),
     canonical,
-    count,
-    emptyFiltered: count === 0,
+    count: total,
+    emptyFiltered: total === 0,
+    noindex,
+    subject: searchEmptySubject(filters, q),
+    relatedLinks: relatedSearchLinks(taxonomy, filters, {
+      includeCatalog: Boolean(q?.trim()),
+    }),
   }
 }
 
@@ -130,6 +133,8 @@ export async function buildSearchMetadata(params: {
   industry?: string | string[] | undefined
   cat?: string | string[] | undefined
   category?: string | string[] | undefined
+  q?: string | string[] | undefined
+  total: number
 }): Promise<Metadata> {
   const seo = await resolveSearchSeoState(params)
 
@@ -137,7 +142,7 @@ export async function buildSearchMetadata(params: {
     title: seo.title,
     description: seo.description,
     alternates: { canonical: seo.canonical },
-    robots: seo.emptyFiltered
+    robots: seo.noindex
       ? { index: false, follow: true }
       : { index: true, follow: true },
     openGraph: {

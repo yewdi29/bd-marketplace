@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { dispatchListingApprovedEmail } from '@/lib/email/transactionalEmails'
 import { canManageListing } from '@/lib/listings/canManageListing'
+import { resolvePublishStatus } from '@/lib/listings/publishStatus'
 import { scheduleListingVerification } from '@/lib/listings/scheduleListingVerification'
 import { requireDashboardAccess } from '@/lib/organizations/auth'
 import {
@@ -122,37 +123,26 @@ export async function PATCH(
   // Regenerate slug from the final title so drafts don't keep 'untitled-draft-xxx'
   const slug = `${slugify(listing.title)}-${params.id.slice(0, 8)}`
 
-  // First publish always requires review; republish skips review if no major edits since approval.
-  // Listings flagged by admin must always re-enter review — never bypass the agent.
-  let status: 'active' | 'pending_review'
-  if (listing.admin_flagged) {
-    status = 'pending_review'
-  } else if (!listing.last_approved_at) {
-    status = 'pending_review'
-  } else if (
-    !listing.last_major_edit_at ||
-    listing.last_major_edit_at <= listing.last_approved_at
-  ) {
-    status = 'active'
-  } else {
-    status = 'pending_review'
-  }
-
+  // Live immediately, unless an admin already flagged this listing.
+  const status = resolvePublishStatus(Boolean(listing.admin_flagged))
   const previousStatus = listing.status as string | null
+  const now = new Date().toISOString()
 
   const { error } = await adminClient
     .from('listings')
-    .update({ status, slug, updated_at: new Date().toISOString() })
+    .update({
+      status,
+      slug,
+      updated_at: now,
+      ...(status === 'active' ? { last_approved_at: now } : {}),
+    })
     .eq('id', params.id)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  if (status === 'pending_review' && previousStatus !== 'pending_review') {
-    // Primary path: fire-and-forget Paperclip Listing Verifier (mirrors inquiry trigger).
-    scheduleListingVerification(params.id, { previousStatus })
-  }
+  scheduleListingVerification(params.id, { previousStatus })
 
-  if (status === 'active') {
+  if (status === 'active' && previousStatus !== 'active') {
     const { data: sellerProfile } = await adminClient
       .from('users')
       .select('email')

@@ -516,15 +516,15 @@ export default function NewListingModal({ onClose, onSuccess, onDraftRemoved, re
     setError('')
 
     const res = await fetch(`/api/listings/${listingId}/publish`, { method: 'PATCH' })
+    const data = await res.json() as { error?: string; status?: string }
     if (!res.ok) {
-      const d = await res.json() as { error?: string }
-      setError(d.error ?? 'Publish failed. Please try again.')
+      setError(data.error ?? 'Publish failed. Please try again.')
       setStepLoading(false)
       return
     }
 
     setStepLoading(false)
-    onSuccess('Your listing was submitted for approval')
+    onSuccess(data.status === 'pending_review' ? 'We\u2019re taking a quick look' : 'Your listing is live!')
     onClose()
   }
 

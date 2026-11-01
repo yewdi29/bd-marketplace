@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import ListingApproved from '../../../emails/templates/ListingApproved'
+import ListingUnderReview from '../../../emails/templates/ListingUnderReview'
 import ListingNeedsChanges from '../../../emails/templates/ListingNeedsChanges'
 import ListingRemoved from '../../../emails/templates/ListingRemoved'
 import ListingVerificationAdminReview from '../../../emails/templates/ListingVerificationAdminReview'
@@ -35,6 +36,23 @@ export async function dispatchListingApprovedEmail(opts: {
   })
 }
 
+export async function dispatchListingUnderReviewEmail(opts: {
+  sellerEmail: string
+  listingId: string
+  listingTitle: string
+}): Promise<void> {
+  sendTransactionalEmailSafe({
+    templateType: 'ListingUnderReview',
+    recipientEmail: opts.sellerEmail,
+    relatedEntityType: 'listing',
+    relatedEntityId: opts.listingId,
+    subject: `We're taking a quick look — ${opts.listingTitle}`,
+    react: createElement(ListingUnderReview, {
+      listingTitle: opts.listingTitle,
+    }),
+  })
+}
+
 export async function dispatchListingNeedsChangesEmail(opts: {
   sellerEmail: string
   listingId: string
@@ -60,7 +78,6 @@ export async function dispatchListingVerificationAdminReviewEmail(opts: {
   listingId: string
   listingTitle: string
   listingSlug: string | null
-  confidenceScore: number
   reasoning: string
   flagComment: string
   reviewToken: string
@@ -83,7 +100,6 @@ export async function dispatchListingVerificationAdminReviewEmail(opts: {
     react: createElement(ListingVerificationAdminReview, {
       listingTitle: opts.listingTitle,
       listingUrl: opts.listingSlug ? listingPublicUrl(opts.listingSlug) : null,
-      confidenceScore: opts.confidenceScore,
       reasoning: opts.reasoning,
       flagComment: opts.flagComment,
       reviewUrl,

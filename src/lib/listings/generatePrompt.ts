@@ -52,7 +52,6 @@ Use exactly these field names and value constraints:
   "country_slug": "One of the country slugs listed under COUNTRIES. Use null if no location is mentioned or you cannot determine the country confidently.",
   "location_city": "City name only if the seller named a city, or null if not mentioned. Do not copy a state or province name into this field.",
   "location_state": "State, province, or department from the STATES list — US 2-letter code (e.g. TX) or the subdivision name (e.g. Alberta, Jalisco). Null if not mentioned.",
-  "description": "Public listing description — see DESCRIPTION RULES below.",
   "meta_description": "plain one-sentence summary using only stated facts; no price if price_hidden_requested",
   "tags": ["array", "of", "relevant", "keyword", "strings"],
   "specs": "array of {name,value} technical specs, or null if none — e.g. [{\"name\":\"Size\",\"value\":\"5\\\"\"}]",
@@ -92,14 +91,7 @@ Incorrect examples to avoid:
 - High Quality Drill Pipe in Great Condition (no year/size, marketing language)
 - 2018 Kenworth T800 Heavy Duty Flatbed Truck — Excellent Condition Ready to Work (filler words, descriptor too long)
 
-DESCRIPTION RULES
-The description is the seller's own text, preserved. Do not rewrite it.
-- Keep the seller's voice exactly, including first person ("Got about", "I'm selling", "our yard"), casual phrasing and tone.
-- Keep the seller's format exactly: bullets stay bullets, line breaks stay, order stays. Never restructure into paragraphs or sections.
-- Only fix spelling, punctuation, capitalization, obvious typos and voice-transcription errors, plus standard unit formatting (5 inch -> 5", 85 -> $85 when clearly a price).
-- Never remove anything the seller wrote, including price, OBO, hauling, reason for selling and defects.
-- Never add facts, specs, explanations, condition claims or sales language. Nothing goes in the description that the seller did not write.
-- If the input is a jumbled voice transcript, light sentence cleanup is allowed but keep their words and order.
+The seller's description is stored verbatim by the server. Do not return a description field. Do not rewrite, clean up, or summarize their words into a description.
 
 FIELD EXTRACTION
 Separately, extract everything stated into the structured fields and specs (size, range, band/inspection class, grade, quantity, price, price_unit, price_terms like OBO, location, condition).
@@ -116,16 +108,7 @@ Seller input:
 - great condition
 - asking 85 per joint obo
 - located in odessa"
-Description output:
-"Selling 200 joints.
-- 5" drill pipe
-- Yellow band
-- Light break
-- Range 2
-- Great condition
-- Asking $85 per joint, OBO
-- Located in Odessa"
-Extracted: title "5\\" Drill Pipe — 200 Joints", condition great, price 85, price_unit per_piece, price_terms "OBO", quantity "200 joints", specs [{"name":"Size","value":"5\\""},{"name":"Range","value":"Range 2"},{"name":"Inspection Class","value":"Yellow Band"}], location_city Odessa, location_state TX, country united-states.
+Extracted fields only (no description): title "5\\" Drill Pipe — 200 Joints", condition great, price 85, price_unit per_piece, price_terms "OBO", quantity "200 joints", specs [{"name":"Size","value":"5\\""},{"name":"Range","value":"Range 2"},{"name":"Inspection Class","value":"Yellow Band"}], location_city Odessa, location_state TX, country united-states.
 
 SPECS RULES:
 - specs must be null or an array of {"name","value"} string pairs for genuine functional/technical measurements ONLY (e.g. weight, dimensions, capacity, horsepower, size/diameter, reach, lift capacity, engine tier).

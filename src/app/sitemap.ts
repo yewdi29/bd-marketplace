@@ -29,12 +29,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1.0,
     },
     {
-      url: sitemapLoc(`${PUBLIC_SITE_URL}/search`),
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.9,
-    },
-    {
       url: sitemapLoc(`${PUBLIC_SITE_URL}/about`),
       lastModified: new Date(),
       changeFrequency: 'monthly',
@@ -191,6 +185,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Empty filter pages are noindex and must not be submitted in the sitemap.
   const taxonomySearchPages: MetadataRoute.Sitemap = []
   const now = new Date()
+
+  if ((listings ?? []).length > 0) {
+    taxonomySearchPages.push({
+      url: sitemapLoc(`${PUBLIC_SITE_URL}/search`),
+      lastModified: now,
+      changeFrequency: 'daily',
+      priority: 0.9,
+    })
+  }
 
   for (const industry of taxonomy.industries) {
     if (!industryIdsWithStock.has(industry.id)) continue

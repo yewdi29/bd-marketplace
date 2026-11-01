@@ -1,3 +1,4 @@
+import { createHash } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 
   const bytes = await file.arrayBuffer()
   const buffer = new Uint8Array(bytes)
+  const contentHash = createHash('sha256').update(buffer).digest('hex')
 
   // Build a safe, unique storage path
   const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z]/g, '')
@@ -108,18 +110,32 @@ export async function POST(request: NextRequest, { params }: Params) {
   const isPrimary = existingCount === 0
   const galleryPosition = await nextGalleryPosition(adminClient, params.id)
 
-  const { data: imgRecord, error: insertError } = await adminClient
+  const imageRow = {
+    listing_id: params.id,
+    storage_path: storagePath,
+    url: publicUrl,
+    sort_order: existingCount,
+    is_primary: isPrimary,
+    gallery_position: galleryPosition,
+    content_hash: contentHash,
+  }
+  let { data: imgRecord, error: insertError } = await adminClient
     .from('listing_images')
-    .insert({
-      listing_id: params.id,
-      storage_path: storagePath,
-      url: publicUrl,
-      sort_order: existingCount,
-      is_primary: isPrimary,
-      gallery_position: galleryPosition,
-    })
+    .insert(imageRow)
     .select('id, url, gallery_position')
     .single()
+
+  if (insertError && /content_hash/i.test(insertError.message)) {
+    console.warn('[listing images] content_hash column missing; photo saved without a hash')
+    const { content_hash: _hash, ...withoutHash } = imageRow
+    const retry = await adminClient
+      .from('listing_images')
+      .insert(withoutHash)
+      .select('id, url, gallery_position')
+      .single()
+    imgRecord = retry.data
+    insertError = retry.error
+  }
 
   if (insertError) {
     // Clean up orphaned storage file

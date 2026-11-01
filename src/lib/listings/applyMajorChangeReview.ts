@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { detectMajorChange, type ListingChangeSnapshot } from './detectMajorChange'
+import { listingStatusAfterMajorEdit } from './trustChecks'
 import { scheduleListingVerification } from './scheduleListingVerification'
 
 export async function applyMajorChangeReview(
@@ -17,15 +18,12 @@ export async function applyMajorChangeReview(
     updated_at: now,
   }
 
-  const enteringReview = statusBeforeEdit === 'active'
-  // Re-trigger when already pending so a failed/missed first webhook can recover
-  // on the next major edit (also starts a new review cycle via last_major_edit_at).
-  const alreadyInReview = statusBeforeEdit === 'pending_review'
-  const shouldSchedule = enteringReview || alreadyInReview
+  // Live listings stay live. pending_review (an admin hold) stays in review.
+  // A new version still gets a background trust check.
+  const nextStatus = listingStatusAfterMajorEdit(statusBeforeEdit)
+  if (nextStatus !== statusBeforeEdit) update.status = nextStatus
 
-  if (enteringReview) {
-    update.status = 'pending_review'
-  }
+  const shouldSchedule = statusBeforeEdit === 'active' || statusBeforeEdit === 'pending_review'
 
   await adminClient.from('listings').update(update).eq('id', listingId)
 

@@ -15,11 +15,9 @@ import {
   SAVE_LISTING_TOOL,
   type GeneratedListing,
 } from '@/lib/listings/generateListingSchema'
-import {
-  checkGeneratedDescription,
-  stripPriceFromMetaAndTags,
-  trimSellerFallback,
-} from '@/lib/listings/checkGeneratedDescription'
+import { stripPriceFromMetaAndTags } from '@/lib/listings/checkGeneratedDescription'
+import { verbatimListingDescription } from '@/lib/listings/verbatimDescription'
+import { sanitizeGeneratedFields } from '@/lib/listings/sanitizeGeneratedFields'
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const MODEL = 'claude-sonnet-5'
@@ -91,13 +89,13 @@ async function callSaveListing(
         ok: false,
         status: 502,
         retryHint: truncated
-          ? 'Previous response was truncated. Call save_listing again with a complete, shorter description if needed, and every required field.'
-          : 'Previous response did not call save_listing. Call save_listing with every required field.',
+          ? 'Previous response was truncated. Call save_listing again with every required field. Do not include a description.'
+          : 'Previous response did not call save_listing. Call save_listing with every required field. Do not include a description.',
         error: 'Could not parse AI response. Please try again.',
       }
     }
 
-    const normalized = normalizeSaveListingToolInput(toolInput)
+    const normalized = normalizeSaveListingToolInput(sanitizeGeneratedFields(toolInput))
     const parsed = generatedListingSchema.safeParse(normalized)
     if (!parsed.success) {
       console.error('AI listing generate: Zod validation failed', {
@@ -234,26 +232,8 @@ export async function POST(request: NextRequest) {
   }
 
   let generated = sanitizeGenerated(generatedResult.listing)
-
-  const preservation = checkGeneratedDescription(prompt, generated.description)
-  if (preservation.flagged) {
-    const issueList = preservation.issues.map(issue => `- ${issue}`).join('\n')
-    const retryHint =
-      `The previous description failed preservation checks:\n${issueList}\n` +
-      'Call save_listing again. Follow DESCRIPTION RULES: keep the seller\'s own text, voice, bullets, order, and do not add words they did not write.'
-    const retried = await callSaveListing(systemPrompt, `${wrapped}\n\n${retryHint}`)
-    if (retried.ok) {
-      generated = sanitizeGenerated(retried.listing)
-      const stillFlagged = checkGeneratedDescription(prompt, generated.description)
-      if (stillFlagged.flagged) {
-        generated = { ...generated, description: trimSellerFallback(prompt) }
-      }
-    } else {
-      generated = { ...generated, description: trimSellerFallback(prompt) }
-    }
-  }
-
   generated = applyHiddenPrice(generated)
+  const description = verbatimListingDescription(prompt)
 
   const resolvedTitle = generated.title || 'Untitled Draft'
   const taxonomy = await resolveAiTaxonomy(adminClient, {
@@ -267,7 +247,10 @@ export async function POST(request: NextRequest) {
   })
 
   const mergedSpecs = mergeListingSpecs(
-    listing.specs as Record<string, unknown> | null,
+    {
+      ...((listing.specs as Record<string, unknown> | null) ?? {}),
+      seller_prompt: description,
+    },
     generated.specs,
   )
 
@@ -295,7 +278,7 @@ export async function POST(request: NextRequest) {
       city_id: taxonomy.city_id,
       location_city: taxonomy.location_city,
       location_state: taxonomy.location_state,
-      description: generated.description ?? null,
+      description,
       meta_description: generated.meta_description ?? null,
       tags: generated.tags ?? [],
       specs: mergedSpecs,
@@ -311,6 +294,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     listing: {
       ...publicFields,
+      description,
       specs: mergedSpecs,
       price: generated.price ?? null,
       price_visible: priceVisible,

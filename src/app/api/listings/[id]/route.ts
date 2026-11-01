@@ -6,6 +6,7 @@ import { resolveCategoryAndIndustryIds } from '@/lib/categoryResolver'
 import { applyTaxonomyFieldsToUpdates } from '@/lib/listingTaxonomyUpdate'
 import { applyMajorChangeReview } from '@/lib/listings/applyMajorChangeReview'
 import { canManageListing } from '@/lib/listings/canManageListing'
+import { sellerWritableListingStatus } from '@/lib/listings/sellerListingStatus'
 import type { ListingChangeSnapshot } from '@/lib/listings/detectMajorChange'
 
 type Params = { params: { id: string } }
@@ -25,7 +26,7 @@ function makeClients(cookieStore: Awaited<ReturnType<typeof cookies>>) {
 
 // PATCH /api/listings/[id]
 // Updates listing fields. Also handles:
-//   - status updates (draft, pending_review)
+//   - status: sellers may only set 'draft' here. Other statuses use dedicated routes.
 //   - image reordering via image_order: string[] (array of image IDs in display order)
 export async function PATCH(request: NextRequest, { params }: Params) {
   const cookieStore = await cookies()
@@ -89,13 +90,16 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     'location_city', 'location_state',
     'country_id', 'region_id', 'state_id', 'city_id',
     'industry_id', 'category_id',
-    'description', 'tags', 'specs', 'video_url', 'status',
+    'description', 'tags', 'specs', 'video_url',
   ]
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   for (const key of allowedFields) {
     if (key in fields) updates[key] = fields[key]
   }
+
+  const sellerStatus = sellerWritableListingStatus(fields.status)
+  if (sellerStatus) updates.status = sellerStatus
 
   // Merge specs patches so seller_prompt is preserved alongside other spec keys
   if ('specs' in fields && fields.specs !== null && typeof fields.specs === 'object') {

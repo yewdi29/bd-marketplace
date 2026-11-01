@@ -40,7 +40,13 @@ export interface ListingVerificationWebhookContext {
 /** Returns true when a Paperclip webhook POST was initiated. */
 async function triggerPaperclipListingAgent(
   listingId: string,
-  opts?: { previousStatus?: string | null; locationContext?: ListingVerificationWebhookContext },
+  opts: {
+    previousStatus?: string | null
+    status: string | null
+    updatedAt: string | null
+    lastMajorEditAt: string | null
+    locationContext: ListingVerificationWebhookContext
+  },
 ): Promise<boolean> {
   const url = paperclipListingWebhookUrl()
   const secret = process.env.PAPERCLIP_AGENT_SECRET
@@ -49,11 +55,7 @@ async function triggerPaperclipListingAgent(
     return false
   }
 
-  const previousStatus = opts?.previousStatus ?? 'draft'
-  const locationContext = opts?.locationContext ?? {
-    country_slug: null,
-    country_has_subdivisions: false,
-  }
+  const previousStatus = opts.previousStatus ?? 'draft'
 
   const res = await fetch(url, {
     method: 'POST',
@@ -64,11 +66,14 @@ async function triggerPaperclipListingAgent(
     body: JSON.stringify({
       type: 'UPDATE',
       table: 'listings',
+      trigger: 'trust_check',
       record: {
         id: listingId,
-        status: 'pending_review',
-        country_slug: locationContext.country_slug,
-        country_has_subdivisions: locationContext.country_has_subdivisions,
+        status: opts.status,
+        updated_at: opts.updatedAt,
+        last_major_edit_at: opts.lastMajorEditAt,
+        country_slug: opts.locationContext.country_slug,
+        country_has_subdivisions: opts.locationContext.country_has_subdivisions,
       },
       old_record: { status: previousStatus },
     }),
@@ -85,40 +90,56 @@ async function triggerPaperclipListingAgent(
   return true
 }
 
-async function fetchListingLocationContext(
-  listingId: string,
-): Promise<ListingVerificationWebhookContext> {
+async function fetchListingTrustContext(listingId: string): Promise<{
+  location: ListingVerificationWebhookContext
+  status: string | null
+  updatedAt: string | null
+  lastMajorEditAt: string | null
+}> {
+  const empty = {
+    location: { country_slug: null, country_has_subdivisions: false },
+    status: null,
+    updatedAt: null,
+    lastMajorEditAt: null,
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) {
-    return { country_slug: null, country_has_subdivisions: false }
-  }
+  if (!url || !key) return empty
 
   const adminClient = createClient(url, key)
   const { data: listing } = await adminClient
     .from('listings')
-    .select('country_id')
+    .select('country_id, status, updated_at, last_major_edit_at')
     .eq('id', listingId)
     .maybeSingle()
 
-  if (!listing?.country_id) {
-    return { country_slug: null, country_has_subdivisions: false }
-  }
+  if (!listing) return empty
 
-  const { countrySlug, countryHasSubdivisions } = await resolveCountryLocationRequirements(
-    adminClient,
-    listing.country_id,
-  )
+  const location = listing.country_id
+    ? await (async () => {
+        const { countrySlug, countryHasSubdivisions } = await resolveCountryLocationRequirements(
+          adminClient,
+          listing.country_id,
+        )
+        return {
+          country_slug: countrySlug,
+          country_has_subdivisions: countryHasSubdivisions,
+        }
+      })()
+    : empty.location
 
   return {
-    country_slug: countrySlug,
-    country_has_subdivisions: countryHasSubdivisions,
+    location,
+    status: (listing.status as string | null) ?? null,
+    updatedAt: (listing.updated_at as string | null) ?? null,
+    lastMajorEditAt: (listing.last_major_edit_at as string | null) ?? null,
   }
 }
 
 /**
- * Schedule listing verification after a transition into pending_review.
+ * Schedule a background trust check after publish or a major edit.
  * Fire-and-forget — never awaits Paperclip / Claude in the caller's critical path.
+ * If Paperclip is not configured, the listing stays in the status the caller already set.
  */
 export function scheduleListingVerification(
   listingId: string,
@@ -130,15 +151,18 @@ export function scheduleListingVerification(
 
     if (!url || !secret) {
       console.warn(
-        `[listing] Paperclip not configured (set PAPERCLIP_LISTING_TRIGGER_URL or PAPERCLIP_WEBHOOK_URL + PAPERCLIP_AGENT_SECRET) — listing ${listingId} will remain in pending_review until triggered`,
+        `[listing] Paperclip not configured (set PAPERCLIP_LISTING_TRIGGER_URL or PAPERCLIP_WEBHOOK_URL + PAPERCLIP_AGENT_SECRET) — listing ${listingId} stays in its current status`,
       )
       return
     }
 
-    const locationContext = await fetchListingLocationContext(listingId)
+    const context = await fetchListingTrustContext(listingId)
     const triggered = await triggerPaperclipListingAgent(listingId, {
-      ...opts,
-      locationContext,
+      previousStatus: opts?.previousStatus,
+      status: context.status,
+      updatedAt: context.updatedAt,
+      lastMajorEditAt: context.lastMajorEditAt,
+      locationContext: context.location,
     })
 
     if (triggered) {

@@ -205,3 +205,83 @@ export function buildSearchCanonicalPath(filters: ResolvedSearchFilters): string
   const qs = params.toString()
   return qs ? `/search?${qs}` : '/search'
 }
+
+export type SearchRelatedLink = { href: string; label: string }
+
+function categoryInIndustry(category: TaxonomyCategory, industry: TaxonomyIndustry): boolean {
+  return category.industrySlugs.includes(industry.slug) || category.industryIds.includes(industry.id)
+}
+
+/** Label for the empty-state heading. Keyword searches win over taxonomy. */
+export function searchEmptySubject(
+  filters: ResolvedSearchFilters,
+  q?: string | null,
+): string | null {
+  const query = q?.trim()
+  if (query) return query
+  if (filters.industry && filters.category) {
+    return `${filters.industry.name} ${filters.category.name}`
+  }
+  if (filters.category) return filters.category.name
+  if (filters.industry) return filters.industry.name
+  return null
+}
+
+/**
+ * Related category/industry links for an empty results page, plus /search
+ * when the current page is not already the full catalog.
+ */
+export function relatedSearchLinks(
+  taxonomy: SearchTaxonomy,
+  filters: ResolvedSearchFilters,
+  options?: { includeCatalog?: boolean },
+): SearchRelatedLink[] {
+  const current = buildSearchCanonicalPath(filters)
+  const links: SearchRelatedLink[] = []
+  const seen = new Set<string>()
+
+  const push = (href: string, label: string, force = false) => {
+    if (seen.has(href)) return
+    if (!force && href === current) return
+    seen.add(href)
+    links.push({ href, label })
+  }
+
+  const industry = filters.industry
+    ?? (filters.category
+      ? taxonomy.industries.find(item => categoryInIndustry(filters.category!, item)) ?? null
+      : null)
+
+  if (industry && filters.category) {
+    push(
+      buildSearchCanonicalPath({ industry, category: null, combined: false }),
+      `${industry.name} equipment`,
+    )
+  }
+
+  if (industry) {
+    for (const category of taxonomy.categories) {
+      if (links.length >= 6) break
+      if (filters.category && category.id === filters.category.id) continue
+      if (!categoryInIndustry(category, industry)) continue
+      push(
+        buildSearchCanonicalPath({ industry, category, combined: true }),
+        category.name,
+      )
+    }
+  }
+
+  if (!filters.category) {
+    for (const item of taxonomy.industries) {
+      if (links.length >= 8) break
+      if (industry && item.id === industry.id) continue
+      push(
+        buildSearchCanonicalPath({ industry: item, category: null, combined: false }),
+        item.name,
+      )
+    }
+  }
+
+  push('/search', 'All listings', options?.includeCatalog === true)
+  return links
+}

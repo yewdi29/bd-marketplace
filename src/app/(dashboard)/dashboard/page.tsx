@@ -45,6 +45,7 @@ interface MyListing {
   posted_by_user_id?: string | null
   posted_by_name?: string | null
   posted_by_email?: string | null
+  trust_tips?: { id: string; detail: string }[]
 }
 
 function formatPosterLabel(name: string | null | undefined): string | null {
@@ -124,7 +125,7 @@ function statusBadge(status: ListingStatus): { bg: string; text: string; border:
     case 'draft':
       return { bg: '#F4F4F5', text: '#71717A', border: '#E4E4E7', label: 'Draft' }
     case 'pending_review':
-      return { bg: '#FFFBEB', text: '#D97706', border: '#FDE68A', label: 'Pending Approval' }
+      return { bg: '#FFFBEB', text: '#D97706', border: '#FDE68A', label: 'In review' }
     case 'sold':
       return { bg: '#FFF0F0', text: '#CC0000', border: '#FFCCCC', label: 'Sold' }
   }
@@ -542,6 +543,7 @@ function MyListingCard({
   actionLoadingKey,
   showPosterAttribution,
   posterTeamTag,
+  onDismissTip,
 }: {
   listing: MyListing
   onManage: (l: MyListing) => void
@@ -557,6 +559,7 @@ function MyListingCard({
   actionLoadingKey: string | null
   showPosterAttribution?: boolean
   posterTeamTag?: string | null
+  onDismissTip?: (listingId: string, checkId: string) => Promise<void>
 }) {
   const badge = statusBadge(listing.status)
   const isNavigable = listing.status === 'active' && !!listing.slug
@@ -645,10 +648,27 @@ function MyListingCard({
       </div>
       {listing.status === 'pending_review' && (
         <p className="mt-2 px-1 text-[12px] leading-relaxed" style={{ color: '#9CA3AF' }}>
-          {listing.last_approved_at
-            ? 'Your listing was updated and is pending re-approval. It will go live again once reviewed by our team.'
-            : 'Your listing is pending approval and will go live once reviewed by our team.'}
+          We&apos;re taking a quick look at this listing. You don&apos;t need to change anything.
         </p>
+      )}
+      {listing.trust_tips && listing.trust_tips.length > 0 && onDismissTip && (
+        <ul className="mt-2 space-y-2">
+          {listing.trust_tips.map(tip => (
+            <li
+              key={tip.id}
+              className="flex items-start justify-between gap-3 rounded-[10px] border border-[#E8E9EA] px-3 py-2"
+            >
+              <p className="text-[12px] leading-relaxed text-ink-2">{tip.detail}</p>
+              <button
+                type="button"
+                onClick={() => { void onDismissTip(listing.id, tip.id) }}
+                className="shrink-0 text-[11px] font-semibold text-ink-3 hover:text-ink"
+              >
+                Dismiss
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )
@@ -958,6 +978,19 @@ export default function DashboardPage() {
     setShowNewListing(true)
   }
 
+  async function dismissTrustTip(listingId: string, checkId: string) {
+    const res = await fetch(`/api/listings/${listingId}/trust-checks/${checkId}`, { method: 'PATCH' })
+    if (!res.ok) {
+      setToast({ message: 'Could not dismiss that tip.', tone: 'error' })
+      return
+    }
+    setListings(prev => prev.map(listing => (
+      listing.id === listingId
+        ? { ...listing, trust_tips: (listing.trust_tips ?? []).filter(tip => tip.id !== checkId) }
+        : listing
+    )))
+  }
+
   function handleEditListing(listing: MyListing) {
     setManageListing(null)
     if (isStepOneDraft(listing)) {
@@ -1017,6 +1050,7 @@ export default function DashboardPage() {
             ? (posterTeamTagByUserId[listing.posted_by_user_id] ?? null)
             : null
         }
+        onDismissTip={dismissTrustTip}
       />
     )
   }

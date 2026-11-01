@@ -28,7 +28,6 @@ export const generatedListingSchema = z.object({
   country_slug: nullableString,
   location_city: nullableString,
   location_state: nullableString,
-  description: z.string(),
   meta_description: z.string(),
   tags: z.array(z.string()),
   specs: z.record(z.string()).nullable(),
@@ -243,7 +242,6 @@ export function normalizeSaveListingToolInput(input: unknown): unknown {
     country_slug: asNullableString(raw.country_slug),
     location_city: asNullableString(raw.location_city),
     location_state: asNullableString(raw.location_state),
-    description: asNullableString(raw.description) ?? '',
     meta_description: asNullableString(raw.meta_description) ?? '',
     tags: asStringArray(raw.tags),
     specs: asSpecs(raw.specs),
@@ -292,7 +290,6 @@ export const saveListingInputSchema = {
     country_slug: { type: ['string', 'null'] },
     location_city: { type: ['string', 'null'] },
     location_state: { type: ['string', 'null'] },
-    description: { type: 'string', description: 'Preserved seller text per DESCRIPTION RULES' },
     meta_description: {
       type: 'string',
       description: 'Plain one-sentence summary using only stated facts; no price if price_hidden_requested',
@@ -336,7 +333,6 @@ export const saveListingInputSchema = {
     'country_slug',
     'location_city',
     'location_state',
-    'description',
     'meta_description',
     'tags',
     'specs',
@@ -347,7 +343,7 @@ export const saveListingInputSchema = {
 export const SAVE_LISTING_TOOL = {
   name: 'save_listing',
   description:
-    'Save the extracted listing fields and the preserved seller description. Use null for any field the seller did not state. Never invent values.',
+    'Save the extracted listing fields only. Do not include a description. Use null for any field the seller did not state. Never invent values.',
   input_schema: saveListingInputSchema,
 }
 
@@ -358,7 +354,7 @@ export function formatZodError(error: z.ZodError): string {
 function looksLikeListingFields(value: unknown): value is Record<string, unknown> {
   if (value == null || typeof value !== 'object' || Array.isArray(value)) return false
   const obj = value as Record<string, unknown>
-  return typeof obj.title === 'string' || typeof obj.description === 'string'
+  return typeof obj.title === 'string'
 }
 
 export function extractSaveListingToolInput(content: unknown): unknown {

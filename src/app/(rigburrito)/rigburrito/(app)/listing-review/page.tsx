@@ -173,7 +173,7 @@ function ListingVerificationReviewForm() {
     <div>
       <h1 className="rigburrito-page-title">Listing review</h1>
       <p className="rigburrito-body mb-6" style={{ color: '#6B7280' }}>
-        Low-score verification — no action runs until you click one of the buttons below.
+        Trust-check hold — no action runs until you click one of the buttons below.
       </p>
 
       {!canAct && (
@@ -249,7 +249,7 @@ function ListingVerificationReviewForm() {
         <div className="space-y-6">
           <div className="rigburrito-card space-y-4 p-6">
             <div>
-              <p className="rigburrito-card-label">Agent score</p>
+              <p className="rigburrito-card-label">Recorded score</p>
               <p className="rigburrito-mono mt-1" style={{ fontSize: 32, fontWeight: 700, color: '#0F1117' }}>
                 {payload.recommendation.confidence_score ?? '—'}
               </p>

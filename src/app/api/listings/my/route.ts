@@ -70,6 +70,27 @@ export async function GET(_request: Request) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  const listingIds = (data ?? []).map(listing => listing.id as string)
+  const tipsByListing = new Map<string, { id: string; detail: string }[]>()
+  if (listingIds.length > 0) {
+    const { data: tips, error: tipsError } = await db
+      .from('listing_trust_checks')
+      .select('id, listing_id, detail, severity, dismissed_at')
+      .in('listing_id', listingIds)
+      .eq('severity', 'soft')
+      .is('dismissed_at', null)
+
+    if (tipsError) {
+      console.error('[listings/my] trust tips unavailable:', tipsError.message)
+    }
+
+    for (const tip of tips ?? []) {
+      const bucket = tipsByListing.get(tip.listing_id as string) ?? []
+      bucket.push({ id: tip.id as string, detail: tip.detail as string })
+      tipsByListing.set(tip.listing_id as string, bucket)
+    }
+  }
+
   const listings = (data ?? []).map(listing => {
     const imgs = (listing.listing_images ?? []) as { url: string; is_primary: boolean; sort_order: number }[]
     const primary = imgs.find(i => i.is_primary) ?? imgs.sort((a, b) => a.sort_order - b.sort_order)[0] ?? null
@@ -100,6 +121,7 @@ export async function GET(_request: Request) {
       seller_prompt: specs?.seller_prompt ?? null,
       posted_by_name: poster?.full_name ?? null,
       posted_by_email: poster?.email ?? null,
+      trust_tips: tipsByListing.get(listing.id as string) ?? [],
     }
   })
 

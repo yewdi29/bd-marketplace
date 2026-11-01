@@ -144,8 +144,7 @@ function buildJobs(): TestEmailJob[] {
       react: createElement(ListingVerificationAdminReview, {
         listingTitle: FAKE.listingTitle,
         listingUrl: FAKE.listingUrl,
-        confidenceScore: 42,
-        reasoning: 'Description is too thin and photos do not show the equipment clearly.',
+        reasoning: 'duplicate_photos: A photo matches another seller.',
         flagComment: FAKE.flagComment,
         reviewUrl:
           'https://blackdiamondmkt.com/rigburrito/listing-review?token_hash=sample-review-token',

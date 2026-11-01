@@ -9,6 +9,7 @@ import { EMAIL_FROM, EMAIL_REPLY_TO, getResend } from './resendClient'
 
 export type EmailTemplateType =
   | 'ListingApproved'
+  | 'ListingUnderReview'
   | 'ListingNeedsChanges'
   | 'ListingRemoved'
   | 'ListingVerificationAdminReview'

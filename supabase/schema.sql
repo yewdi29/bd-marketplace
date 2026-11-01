@@ -172,7 +172,23 @@ create table public.listing_images (
   sort_order  int default 0,
   is_primary  boolean default false,
   gallery_position integer,
+  content_hash text,
   created_at  timestamptz not null default now()
+);
+
+create index if not exists listing_images_content_hash_idx
+  on public.listing_images (content_hash)
+  where content_hash is not null;
+
+-- Trust-check results. Sellers can read and dismiss their own. Admins can read all.
+create table public.listing_trust_checks (
+  id           uuid primary key default uuid_generate_v4(),
+  listing_id   uuid not null references public.listings(id) on delete cascade,
+  "check"      text not null,
+  severity     text not null check (severity in ('hard', 'soft')),
+  detail       text not null,
+  dismissed_at timestamptz,
+  created_at   timestamptz not null default now()
 );
 
 -- ============================================================
@@ -419,6 +435,21 @@ create policy "Sellers can manage their listing images"
 
 create policy "Admins have full image access"
   on public.listing_images for all using (public.is_admin());
+
+alter table public.listing_trust_checks enable row level security;
+
+create policy "Sellers read their listing trust checks"
+  on public.listing_trust_checks for select
+  using (public.user_can_manage_listing_media(listing_id));
+
+create policy "Sellers dismiss their listing trust checks"
+  on public.listing_trust_checks for update
+  using (public.user_can_manage_listing_media(listing_id))
+  with check (public.user_can_manage_listing_media(listing_id));
+
+create policy "Admins read listing trust checks"
+  on public.listing_trust_checks for select
+  using (public.is_admin());
 
 -- LISTING VIDEOS policies
 create policy "Anyone can view ready videos of active listings"

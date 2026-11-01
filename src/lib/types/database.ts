@@ -199,6 +199,7 @@ export interface ListingImage {
   sort_order: number
   is_primary: boolean
   gallery_position: number | null
+  content_hash: string | null
   created_at: string
 }
 

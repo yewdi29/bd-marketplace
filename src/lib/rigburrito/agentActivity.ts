@@ -52,6 +52,9 @@ const OUTCOME_PILL_COLORS: Record<string, PillColors> = {
   alerted: { text: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' },
   flagged: { text: '#DC2626', bg: '#FEF2F2', border: '#FECACA' },
   overridden: { text: '#DC2626', bg: '#FEF2F2', border: '#FECACA' },
+  live_clean: { text: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' },
+  live_with_tips: { text: '#D97706', bg: '#FFFBEB', border: '#FDE68A' },
+  held_hard_flag: { text: '#DC2626', bg: '#FEF2F2', border: '#FECACA' },
 }
 
 export const SCORE_CRITERIA: { key: keyof AgentScoreBreakdown; label: string }[] = [

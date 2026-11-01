@@ -12,7 +12,7 @@ export default function ListingApproved({ listingTitle, listingUrl }: ListingApp
       title="Your listing is now live"
     >
       <EmailParagraph>
-        Your listing <strong>{listingTitle}</strong> has been approved and is now visible to buyers
+        Your listing <strong>{listingTitle}</strong> is live and visible to buyers
         on Black Diamond Marketplace.
       </EmailParagraph>
       <EmailButton href={listingUrl}>View listing</EmailButton>
