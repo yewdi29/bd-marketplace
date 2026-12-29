@@ -269,7 +269,7 @@ export default async function ListingDetailPage({ params }: Props) {
 
         {/* ── Two-column grid — gallery fills remaining space, info column fluid between 450–550px ── */}
         <div
-          className="grid grid-cols-1 lg:grid-cols-[1fr_clamp(500px,30vw,600px)] lg:items-start pb-8"
+          className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(500px,30vw,600px)] lg:items-start pb-8"
           style={{ gap: '24px' }}
         >
 
